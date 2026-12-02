@@ -9,6 +9,7 @@ describe('#fetchHAR mocking (nock)', () => {
     nock('https://httpbin.org').get('/get').reply(429);
 
     const res = await fetchHAR(harExamples.short);
+
     expect(res.status).toBe(429);
 
     nock.restore();

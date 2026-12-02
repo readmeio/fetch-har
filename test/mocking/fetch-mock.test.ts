@@ -13,6 +13,7 @@ describe('#fetchHAR mocking (fetch-mock)', () => {
     });
 
     const res = await fetchHAR(harExamples.short);
+
     expect(res.status).toBe(429);
 
     fetchMock.clearHistory();

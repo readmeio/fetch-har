@@ -16,6 +16,7 @@ describe('#fetchHAR mocking (msw)', () => {
     server.listen();
 
     const res = await fetchHAR(harExamples.short);
+
     expect(res.status).toBe(429);
 
     server.close();

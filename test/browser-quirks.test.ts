@@ -42,6 +42,7 @@ describe.skipIf(host.node)('#fetchHAR (Browser-only quirks)', () => {
 
     it('should support a `multipart/form-data` request with a plaintext file encoded in the HAR', async () => {
       const res = await fetchHAR(harExamples['multipart-data']).then(r => r.json());
+
       expect(res.files).toStrictEqual({ foo: 'Hello World' });
 
       expect(parseInt(res.headers['Content-Length'], 10)).toBeGreaterThanOrEqual(189);
@@ -95,6 +96,7 @@ describe.skipIf(host.node)('#fetchHAR (Browser-only quirks)', () => {
           );
 
         const res = await fetchHAR(har).then(r => r.json());
+
         expect(res.files).toStrictEqual({ foo: owlbert.replace('owlbert.png', encodeURIComponent('owlbert (1).png')) });
         expect(parseInt(res.headers['Content-Length'], 10)).toBeGreaterThanOrEqual(768);
         expect(res.headers['Content-Type']).toMatch(/^multipart\/form-data; boundary=(.*)$/);

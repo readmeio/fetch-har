@@ -23,11 +23,13 @@ describe('fetch-har', () => {
     !host.node, // Custom user agents are not supported in browser environments.
   )('should make a request with a custom user agent if specified', async () => {
     const res = await fetchHAR(harExamples.short, { userAgent: 'test-app/1.0' }).then(r => r.json());
+
     expect(res.headers['User-Agent']).toBe('test-app/1.0');
   });
 
   it('should catch and toss invalid headers present in a HAR', async () => {
     const res = await fetchHAR(invalidHeadersHAR as Har).then(r => r.json());
+
     expect(res.headers['X-Api-Key']).toBe('asdf1234');
     expect(res.headers['X-Api-Key (invalid)']).toBeUndefined();
   });
@@ -94,6 +96,7 @@ describe('fetch-har', () => {
       // These query values are already encoded on the HAR. fetch-har passes that
       // encoding through, and httpbin echoes the URL it actually received.
       const query = har.log.entries[0].request.queryString.map(param => `${param.name}=${param.value}`).join('&');
+
       expect(res.url).toBe(`https://httpbin.org/anything?${query}`);
     });
 

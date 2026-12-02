@@ -198,6 +198,7 @@ describe('#fetchHAR (Node-only quirks)', () => {
           );
 
         const res = await fetchHAR(har).then(r => r.json());
+
         expect(res.files).toStrictEqual({
           foo: owlbertDataURL.replace('owlbert.png', encodeURIComponent('owlbert (1).png')),
         });

@@ -148,7 +148,9 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
 
           const encodedParams = new URLSearchParams();
           request.postData.params?.forEach(param => {
-            if (param.value) encodedParams.set(param.name, param.value);
+            // Keep empty strings (`b=`) and repeated names. A truthiness check drops `""`, and
+            // `URLSearchParams#set` overwrites earlier values that share a name.
+            if (param.value != null) encodedParams.append(param.name, param.value);
           });
 
           options.body = encodedParams.toString();
@@ -221,7 +223,8 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
               );
             }
 
-            if (param.value) form.append(param.name, param.value);
+            // Keep empty strings. A truthiness check would drop `""`.
+            if (param.value != null) form.append(param.name, param.value);
           });
 
           options.body = form;
@@ -295,13 +298,22 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
     }
   }
 
-  // We automaticaly assume that the HAR that we have already has query parameters encoded within
+  // We automatically assume that the HAR that we have already has query parameters encoded within
   // it so we do **not** use the `URLSearchParams` API here for composing the query string.
+  //
+  // Parameters already on `request.url` are copied from `URL.search`. `URL.searchParams`
+  // percent-decodes `%26`, `%3D`, and `%23`, and joining those decoded values back onto the URL
+  // splits the query or truncates it at `#`.
   let requestURL = url;
   if ('queryString' in request && request.queryString.length) {
     const urlObj = new URL(requestURL);
 
-    const queryParams = Array.from(urlObj.searchParams).map(([k, v]) => `${k}=${v}`);
+    const queryParams: string[] = [];
+    const existingQuery = urlObj.search.slice(1);
+    if (existingQuery) {
+      queryParams.push(existingQuery);
+    }
+
     request.queryString.forEach(q => {
       queryParams.push(`${q.name}=${q.value}`);
     });

@@ -1,9 +1,9 @@
+import type { Express } from 'express';
 import type { Har } from 'har-format';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import http from 'node:http';
-
+import express from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import fetchHAR from '../src/index.js';
@@ -15,34 +15,26 @@ import fetchHAR from '../src/index.js';
  * @see {@link https://github.com/readmeio/fetch-har/issues/596}
  */
 describe('query string and form param encoding', () => {
-  let server: Server;
+  let app: Express;
+  let listener: Server;
   let base: string;
 
   beforeAll(async () => {
-    server = http.createServer((req, res) => {
-      let body = '';
-      req.setEncoding('utf8');
-      req.on('data', chunk => {
-        body += chunk;
-      });
-      req.on('end', () => {
-        res.setHeader('content-type', 'application/json');
-        res.end(JSON.stringify({ url: req.url, body }));
-      });
+    app = express();
+
+    // Read the body as text for every content type so the assertions can check the bytes that
+    // were actually sent, including an empty urlencoded value and the multipart payload.
+    app.use(express.text({ type: () => true }));
+    app.use((req, res) => {
+      res.json({ url: req.originalUrl, body: req.body ?? '' });
     });
 
-    await new Promise<void>((resolve, reject) => {
-      server.once('error', reject);
-      server.listen(0, '127.0.0.1', () => resolve());
-    });
-
-    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    listener = await app.listen();
+    base = `http://localhost:${(listener.address() as AddressInfo).port}`;
   });
 
-  afterAll(async () => {
-    await new Promise<void>((resolve, reject) => {
-      server.close(err => (err ? reject(err) : resolve()));
-    });
+  afterAll(() => {
+    return listener.close();
   });
 
   function harFor(request: Record<string, unknown>): Har {

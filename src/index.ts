@@ -65,20 +65,31 @@ function splitSegments(query: string) {
  * Append HAR `queryString` entries onto a URL search that is already encoded.
  *
  * A HAR lists the query in both `request.url` and `queryString`, so an entry is skipped when the
- * URL has the same `name=value` segment. Each URL segment covers one entry, so a key that is
- * listed more often than it appears on the URL is still repeated.
+ * URL has the same `name=value` segment. An entry with an empty value also matches the bare
+ * `name` segment, because a browser records `?flag` as `{ name: 'flag', value: '' }`. Each URL
+ * segment covers one entry, so a key that is listed more often than it appears on the URL is
+ * still repeated.
+ *
+ * A missing `name` or `value` is treated as empty, and an entry with neither is dropped.
  */
 function appendQueryString(search: string, queryString: readonly QueryString[]): string {
   let query = search;
   const unmatchedUrlSegments = splitSegments(search).map(normalizeEncodedSegment);
 
   for (const param of queryString) {
-    const segment = `${param.name}=${param.value}`;
-    const onUrl = unmatchedUrlSegments.indexOf(normalizeEncodedSegment(segment));
-    if (onUrl !== -1) {
-      unmatchedUrlSegments.splice(onUrl, 1);
-    } else {
-      query = query ? `${query}&${segment}` : segment;
+    const name = param.name ?? '';
+    const value = param.value ?? '';
+    if (name || value) {
+      const segment = `${name}=${value}`;
+      const matches = [normalizeEncodedSegment(segment)];
+      if (!value) matches.push(normalizeEncodedSegment(name));
+
+      const onUrl = unmatchedUrlSegments.findIndex(existing => matches.includes(existing));
+      if (onUrl !== -1) {
+        unmatchedUrlSegments.splice(onUrl, 1);
+      } else {
+        query = query ? `${query}&${segment}` : segment;
+      }
     }
   }
 

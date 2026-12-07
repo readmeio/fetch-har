@@ -66,9 +66,11 @@ fetchHAR(har)
 
 `fetch-har` assumes that the values in `request.queryString` are already percent-encoded, and it appends them to whatever query is already on `request.url`.
 
-A HAR lists the query in both `request.url` and `queryString`, so an entry that the URL already has isn't sent again. Each entry goes out as `name=value` unless the URL has that same segment. Each URL segment covers one entry, so a key listed more often than it appears on the URL is still repeated: `?a=1` with two `a=1` entries goes out as `?a=1&a=1`.
+A HAR lists the query in both `request.url` and `queryString`, so an entry that the URL already has isn't sent again. Each entry goes out as `name=value` unless the URL has that same segment. An entry with an empty value also matches a bare `name` on the URL, since browsers record `?flag` as `{ name: 'flag', value: '' }`. Each URL segment covers one entry, so a key listed more often than it appears on the URL is still repeated: `?a=1` with two `a=1` entries goes out as `?a=1&a=1`.
 
-When comparing segments, characters the URL parser would encode (such as a space or `"`) are encoded first, and the hex case of percent-encoded characters is ignored (`%7b` and `%7B`). Nothing is decoded, so `%2B` and `+` are different segments.
+A missing `name` or `value` is treated as empty, and an entry with neither is dropped.
+
+When comparing segments, characters the URL parser would encode (such as a space or `"`) are encoded first, and the hex case of percent-encoded characters is ignored (`%7b` and `%7B`). Nothing is decoded, so `%2B` and `+` are different segments. A value holding a literal `&` spans two URL segments and is never treated as already on the URL, so encode it as `%26`.
 
 > [!NOTE]
 > Before v13 an entry was appended even when the URL already had it, so a browser-captured HAR sent its query parameters twice.

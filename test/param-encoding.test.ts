@@ -176,6 +176,54 @@ describe('query string and form param encoding', () => {
       expect(reserved.url).toBe('/p?q=a%2Bb&q=a+b');
     });
 
+    it('matches an entry with an empty value against a bare `name` segment on the URL', async () => {
+      const bare = await send({
+        method: 'GET',
+        url: `${base}/p?debug`,
+        queryString: [{ name: 'debug', value: '' }],
+      });
+      const withEquals = await send({
+        method: 'GET',
+        url: `${base}/p?debug=`,
+        queryString: [{ name: 'debug', value: '' }],
+      });
+      const notOnUrl = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: 'debug', value: '' }],
+      });
+
+      expect(bare.url).toBe('/p?debug');
+      expect(withEquals.url).toBe('/p?debug=');
+      expect(notOnUrl.url).toBe('/p?debug=');
+    });
+
+    it('drops an entry with no name and no value', async () => {
+      const onlyEmpty = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: '', value: '' }],
+      });
+      const withNamed = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: '', value: '' }, { name: 'page', value: '2' }, {}],
+      });
+
+      expect(onlyEmpty.url).toBe('/p');
+      expect(withNamed.url).toBe('/p?page=2');
+    });
+
+    it('treats a missing `value` as empty', async () => {
+      const res = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: 'a' }],
+      });
+
+      expect(res.url).toBe('/p?a=');
+    });
+
     it('sends an entry with an empty name as `=value`', async () => {
       const notOnUrl = await send({
         method: 'GET',

@@ -131,30 +131,6 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
   if (!har) throw new Error('Missing HAR definition');
   if (!har.log?.entries?.length) throw new Error('Missing log.entries array');
 
-  if (!globalThis.Blob) {
-    try {
-      const NodeBlob = (await import('buffer')).Blob;
-      // @ts-expect-error the types don't match exactly, which is expected!
-      globalThis.Blob = NodeBlob;
-    } catch {
-      throw new Error(
-        'The Blob API is required for this library. https://developer.mozilla.org/en-US/docs/Web/API/Blob',
-      );
-    }
-  }
-
-  if (!globalThis.File) {
-    try {
-      const NodeFile = (await import('buffer')).File;
-      // @ts-expect-error the types don't match exactly, which is expected!
-      globalThis.File = NodeFile;
-    } catch {
-      throw new Error(
-        'The File API is required for this library. https://developer.mozilla.org/en-US/docs/Web/API/File',
-      );
-    }
-  }
-
   const { request } = har.log.entries[0];
   const { url } = request;
   let querystring = '';
@@ -317,16 +293,18 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
         }
 
         default: {
+          // Any other mime type gets the params as a JSON object. A value that parses as JSON is
+          // sent as that type (`1`, `true`, `{}`), and anything else is sent as a string.
           const formBody: Record<string, unknown> = {};
-          request.postData.params?.map(param => {
+          request.postData.params?.forEach(param => {
             try {
               formBody[param.name] = JSON.parse(param.value || '');
             } catch {
               formBody[param.name] = param.value;
             }
-
-            return true;
           });
+
+          options.body = JSON.stringify(formBody);
         }
       }
     } else if (request.postData?.text?.length) {

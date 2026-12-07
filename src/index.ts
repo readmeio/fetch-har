@@ -293,16 +293,18 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
         }
 
         default: {
+          // Any other mime type gets the params as a JSON object. A value that parses as JSON is
+          // sent as that type (`1`, `true`, `{}`), and anything else is sent as a string.
           const formBody: Record<string, unknown> = {};
-          request.postData.params?.map(param => {
+          request.postData.params?.forEach(param => {
             try {
               formBody[param.name] = JSON.parse(param.value || '');
             } catch {
               formBody[param.name] = param.value;
             }
-
-            return true;
           });
+
+          options.body = JSON.stringify(formBody);
         }
       }
     } else if (request.postData?.text?.length) {

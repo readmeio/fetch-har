@@ -147,6 +147,32 @@ describe('#fetchHAR (request options)', () => {
     });
   });
 
+  describe('params with any other mime type', () => {
+    it('sends the params as a JSON object', async () => {
+      const init = await send({
+        postData: {
+          mimeType: 'application/json',
+          params: [
+            { name: 'id', value: '8' },
+            { name: 'active', value: 'true' },
+            { name: 'category', value: '{"id":6}' },
+            { name: 'name', value: 'buster' },
+            { name: 'empty', value: '' },
+            { name: 'missing' },
+          ],
+        },
+      });
+
+      expect(init.body).toBe('{"id":8,"active":true,"category":{"id":6},"name":"buster","empty":""}');
+    });
+
+    it('sends the params as a JSON object when the HAR has no `mimeType`', async () => {
+      const init = await send({ postData: { params: [{ name: 'a', value: '1' }] } });
+
+      expect(init.body).toBe('{"a":1}');
+    });
+  });
+
   describe('raw payloads', () => {
     it('sends `postData.text` as-is when `files` is supplied but the text is not a data URL', async () => {
       const init = await send(

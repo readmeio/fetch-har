@@ -154,214 +154,90 @@ describe('query string and form param encoding', () => {
       }
     });
 
-    describe('nameless query entries', () => {
-      const rawJson = '%7B%22numbers%22%3A%5B1%2C2%5D%2C%22flag%22%3Anull%7D';
-      const rawJsonLower = '%7b%22numbers%22%3a%5b1%2c2%5d%2c%22flag%22%3anull%7d';
-
-      it('writes an empty-name queryString entry as a raw segment', async () => {
-        const res = await send({
-          method: 'GET',
-          url: `${base}/anything`,
-          queryString: [{ name: '', value: rawJson }],
-        });
-
-        expect(res.url).toBe(`/anything?${rawJson}`);
+    it('compares named params with the URL without decoding them', async () => {
+      const hexCase = await send({
+        method: 'GET',
+        url: `${base}/p?q=%7b%7d`,
+        queryString: [{ name: 'q', value: '%7B%7D' }],
+      });
+      const parserEncoded = await send({
+        method: 'GET',
+        url: `${base}/p?q={"a": 1}`,
+        queryString: [{ name: 'q', value: '{"a": 1}' }],
+      });
+      const reserved = await send({
+        method: 'GET',
+        url: `${base}/p?q=a%2Bb`,
+        queryString: [{ name: 'q', value: 'a+b' }],
       });
 
-      it('writes a raw segment that is on both the URL and queryString once', async () => {
-        const same = await send({
-          method: 'GET',
-          url: `${base}/anything?${rawJson}`,
-          queryString: [{ name: '', value: rawJson }],
-        });
-        const differentHexCase = await send({
-          method: 'GET',
-          url: `${base}/anything?${rawJson}`,
-          queryString: [{ name: '', value: rawJsonLower }],
-        });
+      expect(hexCase.url).toBe('/p?q=%7b%7d');
+      expect(parserEncoded.url).toBe('/p?q={%22a%22:%201}');
+      expect(reserved.url).toBe('/p?q=a%2Bb&q=a+b');
+    });
 
-        expect(same.url).toBe(`/anything?${rawJson}`);
-        expect(differentHexCase.url).toBe(`/anything?${rawJson}`);
+    it('matches an entry with an empty value against a bare `name` segment on the URL', async () => {
+      const bare = await send({
+        method: 'GET',
+        url: `${base}/p?debug`,
+        queryString: [{ name: 'debug', value: '' }],
+      });
+      const withEquals = await send({
+        method: 'GET',
+        url: `${base}/p?debug=`,
+        queryString: [{ name: 'debug', value: '' }],
+      });
+      const notOnUrl = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: 'debug', value: '' }],
       });
 
-      it('writes two empty-name entries that differ only by hex case once', async () => {
-        const res = await send({
-          method: 'GET',
-          url: `${base}/anything`,
-          queryString: [
-            { name: '', value: rawJson },
-            { name: '', value: rawJsonLower },
-          ],
-        });
+      expect(bare.url).toBe('/p?debug');
+      expect(withEquals.url).toBe('/p?debug=');
+      expect(notOnUrl.url).toBe('/p?debug=');
+    });
 
-        expect(res.url).toBe(`/anything?${rawJson}`);
+    it('drops an entry with no name and no value', async () => {
+      const onlyEmpty = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: '', value: '' }],
+      });
+      const withNamed = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: '', value: '' }, { name: 'page', value: '2' }, {}],
       });
 
-      it('mixes a raw segment with repeated named params and an existing query', async () => {
-        const repeated = await send({
-          method: 'GET',
-          url: `${base}/anything`,
-          queryString: [
-            { name: 'id', value: '1' },
-            { name: 'id', value: '2' },
-            { name: '', value: rawJson },
-          ],
-        });
-        const existing = await send({
-          method: 'GET',
-          url: `${base}/search?q=hash%23data`,
-          queryString: [{ name: '', value: 'helloworld' }],
-        });
+      expect(onlyEmpty.url).toBe('/p');
+      expect(withNamed.url).toBe('/p?page=2');
+    });
 
-        expect(repeated.url).toBe(`/anything?id=1&id=2&${rawJson}`);
-        expect(existing.url).toBe('/search?q=hash%23data&helloworld');
+    it('treats a missing `value` as empty', async () => {
+      const res = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: 'a' }],
       });
 
-      it('does not treat a reserved character and its percent-encoding as the same segment', async () => {
-        const plus = await send({
-          method: 'GET',
-          url: `${base}/search?a%2Bb`,
-          queryString: [{ name: '', value: 'a+b' }],
-        });
-        const ampersand = await send({
-          method: 'GET',
-          url: `${base}/search?x%26y`,
-          queryString: [{ name: '', value: 'x&y' }],
-        });
+      expect(res.url).toBe('/p?a=');
+    });
 
-        expect(plus.url).toBe('/search?a%2Bb&a+b');
-        expect(ampersand.url).toBe('/search?x%26y&x&y');
+    it('sends an entry with an empty name as `=value`', async () => {
+      const notOnUrl = await send({
+        method: 'GET',
+        url: `${base}/p`,
+        queryString: [{ name: '', value: 'foo' }],
+      });
+      const onUrl = await send({
+        method: 'GET',
+        url: `${base}/p?=foo`,
+        queryString: [{ name: '', value: 'foo' }],
       });
 
-      it('writes a raw value holding `=` or `&` once when the URL already has it', async () => {
-        const single = await send({
-          method: 'GET',
-          url: `${base}/anything?a=1`,
-          queryString: [{ name: '', value: 'a=1' }],
-        });
-        const multiple = await send({
-          method: 'GET',
-          url: `${base}/anything?a=1&b=2`,
-          queryString: [{ name: '', value: 'a=1&b=2' }],
-        });
-        const outOfOrder = await send({
-          method: 'GET',
-          url: `${base}/anything?b=2&a=1`,
-          queryString: [{ name: '', value: 'a=1&b=2' }],
-        });
-
-        expect(single.url).toBe('/anything?a=1');
-        expect(multiple.url).toBe('/anything?a=1&b=2');
-        expect(outOfOrder.url).toBe('/anything?b=2&a=1&a=1&b=2');
-      });
-
-      it('collapses repeated raw entries the same way with or without the segment on the URL', async () => {
-        const onUrl = await send({
-          method: 'GET',
-          url: `${base}/p?x`,
-          queryString: [
-            { name: '', value: 'x' },
-            { name: '', value: 'x' },
-          ],
-        });
-        const notOnUrl = await send({
-          method: 'GET',
-          url: `${base}/p`,
-          queryString: [
-            { name: '', value: 'x' },
-            { name: '', value: 'x' },
-          ],
-        });
-
-        expect(onUrl.url).toBe('/p?x');
-        expect(notOnUrl.url).toBe('/p?x');
-      });
-
-      it('matches a raw segment against a browser-recorded `=value` URL segment', async () => {
-        const res = await send({
-          method: 'GET',
-          url: `${base}/p?=foo`,
-          queryString: [{ name: '', value: 'foo' }],
-        });
-
-        expect(res.url).toBe('/p?=foo');
-      });
-
-      it('matches a raw segment holding characters the URL parser encodes', async () => {
-        const res = await send({
-          method: 'GET',
-          url: `${base}/p?{"a": 1}`,
-          queryString: [{ name: '', value: '{"a": 1}' }],
-        });
-
-        expect(res.url).toBe('/p?{%22a%22:%201}');
-      });
-
-      it('drops the empty pieces of a raw value with a stray `&`', async () => {
-        const onUrl = await send({
-          method: 'GET',
-          url: `${base}/p?x`,
-          queryString: [{ name: '', value: 'x&' }],
-        });
-        const notOnUrl = await send({
-          method: 'GET',
-          url: `${base}/p`,
-          queryString: [{ name: '', value: '&x&&y&' }],
-        });
-        const onlyAmpersands = await send({
-          method: 'GET',
-          url: `${base}/p`,
-          queryString: [{ name: '', value: '&&' }],
-        });
-
-        expect(onUrl.url).toBe('/p?x');
-        expect(notOnUrl.url).toBe('/p?x&y');
-        expect(onlyAmpersands.url).toBe('/p');
-      });
-
-      it('drops an empty nameless value', async () => {
-        const onlyEmpty = await send({
-          method: 'GET',
-          url: `${base}/anything`,
-          queryString: [{ name: '', value: '' }],
-        });
-        const withNamed = await send({
-          method: 'GET',
-          url: `${base}/anything`,
-          queryString: [
-            { name: '', value: '' },
-            { name: 'page', value: '2' },
-          ],
-        });
-
-        expect(onlyEmpty.url).toBe('/anything');
-        expect(withNamed.url).toBe('/anything?page=2');
-      });
-
-      it('keeps a fragment when the query is a raw segment', async () => {
-        const seen: string[] = [];
-        const current = globalThis.fetch;
-        globalThis.fetch = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
-          if (typeof input === 'string') seen.push(input);
-          else if (input instanceof URL) seen.push(input.href);
-          else seen.push(input.url);
-
-          return current(input, init);
-        }) as typeof fetch;
-
-        try {
-          const res = await send({
-            method: 'GET',
-            url: `${base}/anything#section`,
-            queryString: [{ name: '', value: rawJson }],
-          });
-
-          expect(res.url).toBe(`/anything?${rawJson}`);
-          expect(seen[0]).toBe(`${base}/anything?${rawJson}#section`);
-        } finally {
-          globalThis.fetch = current;
-        }
-      });
+      expect(notOnUrl.url).toBe('/p?=foo');
+      expect(onUrl.url).toBe('/p?=foo');
     });
 
     it('sends the query when the fragment holds characters the URL parser encodes', async () => {

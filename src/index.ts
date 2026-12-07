@@ -1,6 +1,6 @@
 import type { FetchHAROptions, RequestInitWithDuplex } from './types.js';
 import type { DataURL as npmDataURL } from '@readme/data-urls';
-import type { Har } from 'har-format';
+import type { Har, QueryString } from 'har-format';
 
 import { parse as parseDataUrl } from '@readme/data-urls';
 
@@ -40,6 +40,91 @@ function getFileFromSuppliedFiles(filename: string, files: FetchHAROptions['file
   }
 
   return false;
+}
+
+/**
+ * Put an encoded query segment into a canonical form for comparison. Characters that the URL
+ * parser percent-encodes (a space, `"`, `<`, `>`, `'`) are encoded the same way they are on
+ * `URL.search`, and percent-encoded hex digits are uppercased so `%7b` and `%7B` compare equal.
+ * Nothing is decoded: `%2B` and `+`, or `%26` and `&`, mean different things on the wire.
+ */
+function normalizeEncodedSegment(segment: string) {
+  // A `#` would end the query, so encode it before handing the segment to the parser.
+  const parsed = new URL(`http://localhost/?${segment.replace(/#/g, '%23')}`).search.slice(1);
+  return parsed.replace(/%[0-9a-f]{2}/gi, triplet => triplet.toUpperCase());
+}
+
+/**
+ * Normalize a segment for comparison against a raw segment. A leading `=` is dropped, because a
+ * browser records `?=foo` as a nameless entry with the value `foo`.
+ */
+function normalizeRawSegment(segment: string) {
+  return normalizeEncodedSegment(segment).replace(/^=/, '');
+}
+
+/**
+ * Split a query on `&`, dropping the empty pieces that a leading, trailing, or doubled `&` leaves.
+ */
+function splitSegments(query: string) {
+  return query.split('&').filter(Boolean);
+}
+
+/**
+ * True when the query `segments` already hold every segment of `needle`, side by side and in order.
+ */
+function querystringIncludes(segments: readonly string[], needle: readonly string[]) {
+  for (let start = 0; start + needle.length <= segments.length; start += 1) {
+    if (needle.every((part, i) => segments[start + i] === part)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Append HAR `queryString` entries onto a URL search that is already encoded.
+ *
+ * A HAR lists the query in both `request.url` and `queryString`, so an entry that the URL
+ * already has is not sent again.
+ *
+ * A named param is skipped when the URL has the same `name=value` segment. Each URL segment
+ * covers one entry, so a key that is listed more often than it appears on the URL is still
+ * repeated.
+ *
+ * An empty name is a raw segment (an OpenAPI `querystring` parameter, as `@readme/oas-to-har`
+ * writes it). It is sent without a leading `=`, and it is skipped when the query already holds
+ * it, either from the URL or from an earlier entry. A URL segment `=foo` holds the raw segment
+ * `foo`, because that is how a browser records `?=foo`. A raw value may hold several
+ * `&`-separated segments; it counts as present only when those segments appear together and in
+ * order.
+ */
+function appendQueryString(search: string, queryString: readonly QueryString[]): string {
+  let query = search;
+  const unmatchedUrlSegments = splitSegments(search).map(normalizeEncodedSegment);
+
+  for (const param of queryString) {
+    if (param.name !== '') {
+      const segment = `${param.name}=${param.value}`;
+      const onUrl = unmatchedUrlSegments.indexOf(normalizeEncodedSegment(segment));
+      if (onUrl !== -1) {
+        unmatchedUrlSegments.splice(onUrl, 1);
+      } else {
+        query = query ? `${query}&${segment}` : segment;
+      }
+    } else if (param.value) {
+      const parts = splitSegments(param.value);
+
+      // Split the string being built, so the check uses the same `&` boundaries that will be sent.
+      const segments = splitSegments(query).map(normalizeRawSegment);
+      if (parts.length && !querystringIncludes(segments, parts.map(normalizeRawSegment))) {
+        const value = parts.join('&');
+        query = query ? `${query}&${value}` : value;
+      }
+    }
+  }
+
+  return query;
 }
 
 export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Promise<Response> {
@@ -308,27 +393,15 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
   if ('queryString' in request && request.queryString.length) {
     const urlObj = new URL(requestURL);
 
-    const queryParams: string[] = [];
-    const existingQuery = urlObj.search.slice(1);
-    if (existingQuery) {
-      queryParams.push(existingQuery);
-    }
-
-    request.queryString.forEach(q => {
-      queryParams.push(`${q.name}=${q.value}`);
-    });
-
-    querystring = queryParams.join('&');
+    querystring = appendQueryString(urlObj.search.slice(1), request.queryString);
 
     // Because anchor hashes before query strings will prevent query strings from being delivered
     // we need to pop them off and re-add them after.
-    if (urlObj.hash) {
-      const urlWithoutHashes = requestURL.replace(urlObj.hash, '');
-      requestURL = `${urlWithoutHashes.split('?')[0]}${querystring ? `?${querystring}` : ''}`;
-      requestURL += urlObj.hash;
-    } else {
-      requestURL = `${requestURL.split('?')[0]}${querystring ? `?${querystring}` : ''}`;
-    }
+    //
+    // `URL.hash` is normalized (`#a b` becomes `#a%20b`), so it can't be searched for in the original
+    // string. Cut the fragment off at the first `#` instead.
+    const urlWithoutHash = requestURL.split('#')[0];
+    requestURL = `${urlWithoutHash.split('?')[0]}${querystring ? `?${querystring}` : ''}${urlObj.hash}`;
   }
 
   if (opts.userAgent) {

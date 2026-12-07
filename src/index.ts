@@ -55,14 +55,6 @@ function normalizeEncodedSegment(segment: string) {
 }
 
 /**
- * Normalize a segment for comparison against a raw segment. A leading `=` is dropped, because a
- * browser records `?=foo` as a nameless entry with the value `foo`.
- */
-function normalizeRawSegment(segment: string) {
-  return normalizeEncodedSegment(segment).replace(/^=/, '');
-}
-
-/**
  * Split a query on `&`, dropping the empty pieces that a leading, trailing, or doubled `&` leaves.
  */
 function splitSegments(query: string) {
@@ -70,57 +62,23 @@ function splitSegments(query: string) {
 }
 
 /**
- * True when the query `segments` already hold every segment of `needle`, side by side and in order.
- */
-function querystringIncludes(segments: readonly string[], needle: readonly string[]) {
-  for (let start = 0; start + needle.length <= segments.length; start += 1) {
-    if (needle.every((part, i) => segments[start + i] === part)) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/**
  * Append HAR `queryString` entries onto a URL search that is already encoded.
  *
- * A HAR lists the query in both `request.url` and `queryString`, so an entry that the URL
- * already has is not sent again.
- *
- * A named param is skipped when the URL has the same `name=value` segment. Each URL segment
- * covers one entry, so a key that is listed more often than it appears on the URL is still
- * repeated.
- *
- * An empty name is a raw segment (an OpenAPI `querystring` parameter, as `@readme/oas-to-har`
- * writes it). It is sent without a leading `=`, and it is skipped when the query already holds
- * it, either from the URL or from an earlier entry. A URL segment `=foo` holds the raw segment
- * `foo`, because that is how a browser records `?=foo`. A raw value may hold several
- * `&`-separated segments; it counts as present only when those segments appear together and in
- * order.
+ * A HAR lists the query in both `request.url` and `queryString`, so an entry is skipped when the
+ * URL has the same `name=value` segment. Each URL segment covers one entry, so a key that is
+ * listed more often than it appears on the URL is still repeated.
  */
 function appendQueryString(search: string, queryString: readonly QueryString[]): string {
   let query = search;
   const unmatchedUrlSegments = splitSegments(search).map(normalizeEncodedSegment);
 
   for (const param of queryString) {
-    if (param.name !== '') {
-      const segment = `${param.name}=${param.value}`;
-      const onUrl = unmatchedUrlSegments.indexOf(normalizeEncodedSegment(segment));
-      if (onUrl !== -1) {
-        unmatchedUrlSegments.splice(onUrl, 1);
-      } else {
-        query = query ? `${query}&${segment}` : segment;
-      }
-    } else if (param.value) {
-      const parts = splitSegments(param.value);
-
-      // Split the string being built, so the check uses the same `&` boundaries that will be sent.
-      const segments = splitSegments(query).map(normalizeRawSegment);
-      if (parts.length && !querystringIncludes(segments, parts.map(normalizeRawSegment))) {
-        const value = parts.join('&');
-        query = query ? `${query}&${value}` : value;
-      }
+    const segment = `${param.name}=${param.value}`;
+    const onUrl = unmatchedUrlSegments.indexOf(normalizeEncodedSegment(segment));
+    if (onUrl !== -1) {
+      unmatchedUrlSegments.splice(onUrl, 1);
+    } else {
+      query = query ? `${query}&${segment}` : segment;
     }
   }
 

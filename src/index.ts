@@ -131,30 +131,6 @@ export default async function fetchHAR(har: Har, opts: FetchHAROptions = {}): Pr
   if (!har) throw new Error('Missing HAR definition');
   if (!har.log?.entries?.length) throw new Error('Missing log.entries array');
 
-  if (!globalThis.Blob) {
-    try {
-      const NodeBlob = (await import('buffer')).Blob;
-      // @ts-expect-error the types don't match exactly, which is expected!
-      globalThis.Blob = NodeBlob;
-    } catch {
-      throw new Error(
-        'The Blob API is required for this library. https://developer.mozilla.org/en-US/docs/Web/API/Blob',
-      );
-    }
-  }
-
-  if (!globalThis.File) {
-    try {
-      const NodeFile = (await import('buffer')).File;
-      // @ts-expect-error the types don't match exactly, which is expected!
-      globalThis.File = NodeFile;
-    } catch {
-      throw new Error(
-        'The File API is required for this library. https://developer.mozilla.org/en-US/docs/Web/API/File',
-      );
-    }
-  }
-
   const { request } = har.log.entries[0];
   const { url } = request;
   let querystring = '';
